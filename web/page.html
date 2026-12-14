@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>重点宽基 ETF 观察看板</title>
+<style>
+:root{--paper:#eeeae2;--text:#23252a;--muted:#74736e;--edge:#e5e2db;--red:#b0432f;--green:#32765f;--blue:#394e70;--ink:#465064;--gold:#df8732}
+*{box-sizing:border-box}
+body{background:var(--paper);margin:0;color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(94%,1360px);margin:30px auto 40px}
+header,.line,.legend,.actions,.controls,.head,.foot,.player,.tabline{display:flex;align-items:center;gap:12px}
+header,.head,.foot,.tabline{justify-content:space-between}
+header{align-items:flex-end;flex-wrap:wrap;margin-bottom:18px}
+h1,h2,h3,p{margin:0} h1{font-size:clamp(26px,2.6vw,36px);letter-spacing:-.8px;line-height:1.27;font-weight:780} h2{font-size:20px;letter-spacing:-.25px} h3{font-size:15px}
+.subtitle{color:#68675f;margin-top:5px;font-size:13px}
+button,select,input{font:inherit;color:inherit;accent-color:var(--red)}
+button,select{background:#fff;border:1px solid #dad7cf;border-radius:7px;padding:7px 12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,border-color .15s}
+button:hover,select:hover{background:#faf9f7;border-color:#b4b1a8}
+button:disabled{cursor:default;opacity:.45}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #7a96c8;outline-offset:3px}
+svg{width:16px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.actions,.controls{gap:8px;flex-wrap:wrap}
+.actions button,.actions select{height:38px;font-size:13px;font-weight:550}
+#date{min-width:139px;font-size:14px}
+.datebox{display:flex;gap:9px;align-items:center;margin-right:4px}
+.muted,.meta,.datebox label{color:var(--muted);font-size:12px}
+.primary{background:#323e52;color:white;border-color:#323e52}.primary:hover{background:#425473;border-color:#425473}
+.cards{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
+.card{display:block;text-align:left;border:1px solid #dcd8d0;background:#fbfaf7;padding:12px 14px;border-radius:9px;box-shadow:0 1px 2px #3e352009;min-width:0}
+.card b{display:block;font-size:16px;font-weight:680;white-space:nowrap}
+.card[aria-pressed=true]{border-color:var(--blue);box-shadow:inset 0 0 0 1.3px var(--blue);background:white}
+.card .status{display:flex;align-items:center;gap:5px;justify-content:space-between;margin-top:8px}
+.badge{border-radius:4px;color:#6c6a62;background:#eeece6;font-size:12px;line-height:22px;padding:0 7px;white-space:nowrap}
+.count{color:var(--red);font-size:12px;white-space:nowrap;font-weight:650}
+.card.alarm,.card.alarm:hover{background:#a53324;color:white;border-color:#882315}
+.card.alarm .count{color:white}.card.alarm .badge{background:#ffffff26;color:white}
+.card.alarm[aria-pressed=true]{outline:2px solid #792419;outline-offset:2px;box-shadow:inset 0 0 0 1px white}
+.player{gap:10px;margin:10px 1px 12px;color:#69655f;font-size:12px}
+.plain{background:none;border:none;padding:4px 2px;font-weight:550}.plain:hover{background:#00000007}
+.player button{min-width:57px}.player time{font-weight:650;color:#51463e}
+input[type=range]{appearance:none;width:100%;height:4px;border-radius:5px;margin:9px 0;cursor:pointer;background:linear-gradient(to right,#b45b48 var(--done),#d8c9bc var(--done))}
+input[type=range]::-webkit-slider-thumb{appearance:none;height:12px;width:12px;background:#a34230;box-shadow:0 0 0 2px #f8f5ee;border-radius:50%}
+.panel{background:#fff;border:1px solid #e5e1d9;border-radius:15px;padding:19px 22px 15px;margin-bottom:17px;box-shadow:0 2px 4px #5c4d3004}
+.head{flex-wrap:wrap;gap:3px 12px}.meta{font-size:13px}
+.legend{gap:10px 20px;flex-wrap:wrap;color:#54575c;font-size:13px;margin:11px 0 8px}
+.key{display:inline-flex;gap:7px;align-items:center}
+.key i{width:10px;height:10px;background:var(--ink);border-radius:2px}
+.key i.gold,.key i.dash{width:18px;background:var(--gold);height:2px}
+.key i.dash{background:none;border-top:2px dashed #99988f}
+.key i.mark{width:15px;height:15px;line-height:15px;font-size:11px;text-align:center;color:white;font-weight:800;font-style:normal;background:var(--red);border-radius:50%}
+.units{display:flex;justify-content:space-between;margin:6px 8px 0;color:#81817d;font-size:12px}
+.chart{position:relative;height:clamp(245px,24vw,345px);margin-top:3px}.chart.small{height:clamp(215px,19vw,280px)}
+canvas{width:100%;touch-action:pan-y}
+.alertline{color:#933f2e;display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px;font-weight:560;font-size:13px}
+.foot{border-top:1px solid #eeeae4;margin-top:10px;padding-top:10px;color:var(--muted);font-size:12px;gap:6px 12px;flex-wrap:wrap}
+.money{font-weight:700;letter-spacing:.2px;font-size:24px;line-height:1.25}
+.up{color:var(--red)}.down{color:var(--green)}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:13px}th,td{border-bottom:1px solid #eeebe5;padding:10px;white-space:nowrap}tr:last-child td{border:0}th{font-size:12px;color:#73736d;font-weight:500;background:#f8f7f4}td:first-child,th:first-child{text-align:left}td small{color:var(--muted);margin-left:10px}
+.scroll{overflow:auto;margin-top:10px}.scroll.events{max-height:290px}
+.scroll.events th{position:sticky;top:0}
+footer{text-align:center;font-size:12px;line-height:1.8;color:#706e69}
+dialog{width:min(620px,94vw);max-height:87vh;overflow:auto;border:0;padding:24px;border-radius:16px;color:var(--text);box-shadow:0 12px 65px #241b1630}
+dialog::backdrop{background:#24221963}
+dialog p,dialog li{font-size:13px;line-height:1.8;color:#565752;margin:6px 0 11px}
+dialog .line{flex-wrap:wrap;gap:7px}dialog h3{margin-top:17px}
+dialog a{color:var(--blue)}.callout{background:#f5f3ef;padding:12px 14px;border-radius:8px;margin-top:12px;font-size:13px}
+#notice{font-size:13px;border-radius:6px;background:#fff8e8;padding:9px 13px;margin-bottom:12px;color:#805021}
+[hidden]{display:none!important} #dl{color:var(--blue)}
+@media(max-width:1030px){.card{padding:10px 8px}.cards{gap:6px}.card .status{gap:2px;flex-wrap:wrap}.badge{padding:0 4px;font-size:11px}.card b{font-size:15px}.actions{gap:6px}.count{font-size:11px}}
+@media(max-width:870px){.cards{grid-template-columns:repeat(4,1fr)}header{align-items:start;margin-bottom:12px}.panel{padding:15px}.head h2{font-size:18px}.card .status{margin-top:5px}main{margin-top:20px}.meta{font-size:12px}}
+@media(max-width:590px){main{width:calc(100% - 24px);margin-top:16px}.subtitle{font-size:12px}.card{padding:9px 6px}.card b{font-size:13px}.card .status{display:flex;flex-direction:column;align-items:flex-start}.count{font-size:10px}.badge{font-size:10px;line-height:18px}.actions button,.actions select{height:34px;padding:4px 7px;font-size:12px}.actions{width:100%;gap:5px}.datebox label,.wide{display:none}#date{min-width:0;font-size:12px}.datebox{margin-right:auto}.panel{padding:13px 11px;border-radius:11px;margin-bottom:11px}.legend{font-size:11px;gap:6px 12px;margin:8px 0}.units,.foot{font-size:11px}.head h2{font-size:16px}.meta{font-size:11px}.money{font-size:18px}.player{margin:7px 0;gap:7px}.alertline{font-size:12px}.scroll td,.scroll th{padding:8px}.chart{height:245px}td small{display:block;margin:0}.card .count:empty:after{content:'0 次';color:#84817b}.chart.small{height:205px}.panel .head{align-items:start}dialog{padding:16px}}
+@media(max-width:760px){#products td small{display:block;margin:0}#products td,#products th{padding:8px 4px;font-size:12px}#products table{width:100%}}
+@media(max-width:540px){#products th:nth-child(2),#products td:nth-child(2),#products th:nth-child(4),#products td:nth-child(4){display:none}#products th{font-size:11px;white-space:normal}#products td:first-child{white-space:normal}}
+@media print{body{background:white}main{margin:0;width:100%}.panel{break-inside:avoid}.player,.actions button,.plain{display:none}.chart{height:210px}.cards{grid-template-columns:repeat(7,1fr)}}
+</style></head>
+<body><main>
+<header><div><h1>重点宽基ETF观察看板</h1><p class="subtitle">12 只 ETF 每分钟成交额与指数分时走势</p></div>
+<div class="actions">
+<div class="datebox"><label for="date">观察日期</label><select id="date" aria-label="观察日期"></select></div>
+<button id="options"><svg viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.3"/><circle cx="15" cy="17" r="2.3"/></svg>预警设置</button>
+<button class="primary" id="refresh"><svg viewBox="0 0 24 24"><path d="M20.5 11a8.5 8.5 0 1 0-2 6.5M21 4v7h-7"/></svg><span id="refreshLabel">更新分时</span></button>
+</div></header>
+<div id="notice" role="status" hidden></div>
+<nav class="cards" id="cards" aria-label="宽基指数"></nav>
+<div class="player"><button class="plain" id="play"></button><input id="position" type="range" min="0" max="240" step="1" aria-label="回放时间"><time id="clock"></time><button id="end" class="plain" title="显示已获取的全部分钟">看全日</button></div>
+<section class="panel">
+<div class="head"><h2 id="mtitle"></h2><span class="meta" id="mmeta"></span></div>
+<div class="legend"><span class="key"><i></i>ETF 分钟成交额</span><span class="key"><i class="gold"></i><span id="iname"></span></span><span class="key"><i class="dash"></i><span id="yclose"></span></span><span class="key"><i class="mark">!</i>放量异动分钟</span></div>
+<div class="units"><span id="aunit">成交额（亿元）</span><span id="iunit"></span></div>
+<div class="chart"><canvas id="minute" role="img" aria-label="分钟成交额与指数叠加图"></canvas></div>
+<div class="alertline"><span id="summary"></span><button id="detail" class="plain" aria-expanded="false">异动明细 ⌄</button></div>
+<div id="events" hidden class="scroll events"></div>
+<div class="foot"><span id="source"></span><span id="limits"></span></div>
+</section>
+<section class="panel">
+<div class="head"><div><h2 id="ftitle"></h2><div id="fmeta" class="meta"></div></div>
+<div style="text-align:right"><div class="muted">当日合计（亿元）</div><div class="money" id="cash"></div></div></div>
+<div class="legend"><span class="key"><i style="background:var(--red)"></i>净申购</span><span class="key"><i style="background:var(--green)"></i>净赎回</span><span class="key"><i class="gold"></i><span id="findex"></span></span></div>
+<div class="units"><span>净流入（亿元）</span><span id="fiunit"></span></div>
+<div class="chart small"><canvas id="net" role="img" aria-label="每日净申赎与指数收盘点位"></canvas></div>
+<div class="foot"><span id="fsource"></span><span>按份额变化 × 当日单位净值估算</span></div>
+<div class="scroll" id="products"></div>
+</section>
+<footer>分钟放量仅表示交易活跃度变化，无法识别买卖方向或交易者身份。净申赎按披露数据估算，通常需次日核对。<br>仅供观察与研究，不构成投资建议。　<button id="dl" class="plain">导出当前数据 ↓</button></footer>
+</main>
+<dialog id="settings">
+<div class="head"><h2>预警设置与数据口径</h2><button id="close" aria-label="关闭设置">关闭</button></div>
+<h3>放量灵敏度</h3>
+<div class="line"><label for="z">单只 ETF 的 Z 分数达到</label><select id="z"><option value="2.5">2.5　灵敏</option><option value="3">3.0　默认</option><option value="3.09">3.09　理论上尾约 0.1%</option><option value="3.5">3.5　较严格</option><option value="4">4.0　严格</option><option value="4.5">4.5　极端</option></select></div>
+<div class="callout" id="backtest"></div><div class="scroll" id="tickerStats"></div>
+<p>每只 ETF 分别取此前 20 个完整交易日同一时刻前后各 5 分钟的正成交量，不跨午休。对分钟成交量取自然对数，用历史样本均值和样本标准差计算 Z 分数。阈值为试用设定，原文未公布最终参数。模型上尾仅表示异常程度，不能当成真实发生概率。</p>
+<p>同一指数内任一产品触发即标红，同分钟合并计数。09:30–09:34 和 14:56–15:00 只画柱。亮灯持续 5 分钟，重复触发重新计时，红点保留到当日结束。点红点或明细中的时间可定位回放。</p>
+<h3>行情更新</h3>
+<p><label><input type="checkbox" id="auto"> 交易时段每 60 秒尝试更新分时，自动跟随最新分钟</label></p>
+<p>点击「更新分时」向腾讯财经请求 12 只 ETF 和 7 个指数的近期分时，行情可能延迟。切换历史日期或回放时暂停跟随。页面关闭后停止监测。联网刷新仅在当前页面生效。</p>
+<p id="coverage"></p>
+<details><summary style="cursor:pointer">怎样更新本地历史和净申赎？</summary>
+<p>将 update_etf.py 与 ETF看板.html 放在同一文件夹，在该文件夹运行 <code>python3 update_etf.py</code>。只需 Python 3.9 或更高版本。更新后重新打开 HTML，建议在次日份额和净值披露后运行。</p>
+<p>可选用 Tushare 历史分钟与份额接口。配置本机环境变量 TUSHARE_TOKEN 后运行 <code>python3 update_etf.py --tushare</code>，需具备 etf_mins、idx_mins 和 etf_share_size 权限。此模式写入历史数据，页面更新分时仍使用腾讯财经。</p>
+</details>
+<p>腾讯分时采用累计成交额和成交量差分，09:30 为集合竞价，13:00 重复点省略。新浪历史分时以分钟成交量乘该分钟末价近似成交额。分时成交量以份为单位。指数线为对应指数点位。</p>
+<p>日度资金仅覆盖卡片所列产品。份额或净值未披露时留空，基金分拆、合并和分红可能影响估算。历史回放的日度面板为盘后复核数据。</p>
+<p>数据链接　<a href="https://gu.qq.com/sh588080" target="_blank" rel="noreferrer">腾讯财经</a>　<a href="https://finance.sina.com.cn/fund/quotes/588080/bc.shtml" target="_blank" rel="noreferrer">新浪财经</a>　<a href="https://www.sse.com.cn/market/funddata/volumn/etfvolumn/" target="_blank" rel="noreferrer">上交所</a>　<a href="https://www.szse.cn/market/fund/list/etfList/" target="_blank" rel="noreferrer">深交所</a>　<a href="https://fundf10.eastmoney.com/jjjz_588080.html" target="_blank" rel="noreferrer">天天基金</a>　<a href="https://tushare.pro/document/2?doc_id=387" target="_blank" rel="noreferrer">Tushare</a></p>
+</dialog>
+<script>/* @LICENSE@ */
+@CHART@
+</script>
+<script type="application/json" id="seed">@DATA@</script>
+<script>
+const DATA=JSON.parse(document.getElementById('seed').textContent);
+@ENGINE@
+@APP@
+</script></body></html>

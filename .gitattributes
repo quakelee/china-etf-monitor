@@ -1,0 +1,5 @@
+/ETF看板.html linguist-generated=true -diff
+/ETF本地服务/index.html linguist-generated=true -diff
+/web/chart.js linguist-vendored=true -diff
+*.gz binary
+*.command text eol=lf
