@@ -40,7 +40,7 @@ function drawChart(canvas,intra,labels,bar,line,other){
  const right={min:Math.floor(lo-padY),max:Math.ceil(hi+padY)};
  const yMax=intra?Math.max(.1,...bar)*1.11:undefined;
  const tip={filter:item=>item.datasetIndex===0,backgroundColor:'#202939f7',displayColors:false,cornerRadius:7,padding:12,titleFont:{size:13},bodyFont:{size:12},bodySpacing:5,callbacks:{
-  title:items=>items.length?(intra?date+'  '+times[items[0].dataIndex]:flows[items[0].dataIndex].date):'',
+  title:items=>items.length?(intra?dateLabel(date)+'  '+times[items[0].dataIndex]:dateLabel(flows[items[0].dataIndex].date)):'',
   label:item=>{
    const i=item.dataIndex;
    if(intra){
@@ -71,7 +71,8 @@ function drawChart(canvas,intra,labels,bar,line,other){
     callback:function(v){
      const narrow=this.chart.width<620;
      if(intra)return (narrow?[0,60,120,180,240]:[0,30,60,90,120,150,180,210,240]).includes(v)?pointName(v):'';
-     return (v===labels.length-1||((labels.length-1-v)%(narrow?7:3)===0))?labels[v].slice(5):''
+     const stride=Math.max(narrow?7:3,Math.ceil(labels.length*48/Math.max(1,this.chart.width-105)));
+     return (labels.length-1-v)%stride===0?[labels[v].slice(5),weekday(labels[v])]:''
     }}},
    y:{type:'linear',position:'left',beginAtZero:true,suggestedMax:yMax,grace:intra?0:'5%',grid:{color:ctx=>ctx.tick.value===0?'#c2c0b9':gridColor,drawTicks:false},border:{display:false,dash:[3,3]},ticks:{maxTicksLimit:7,padding:7}},
    y2:{axis:'y',type:'linear',position:'right',...right,grid:{display:false},border:{display:false},ticks:{maxTicksLimit:7,padding:7,callback:v=>fmt(v,Number.isInteger(v)?0:1)}}
@@ -80,11 +81,12 @@ function drawChart(canvas,intra,labels,bar,line,other){
 }
 Chart.defaults.font.family='-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';Chart.defaults.font.size=11.5;Chart.defaults.color='#767875';
 function updateDates(){
- $('date').innerHTML=datesList().reverse().map(d=>'<option value="'+d+'">'+d+(npoints(DATA.days[d])<241?' · 盘中':'')+'</option>').join('');
+ $('date').innerHTML=datesList().reverse().map(d=>'<option value="'+d+'">'+dateLabel(d)+(npoints(DATA.days[d])<241?' · 盘中':'')+'</option>').join('');
  $('date').value=date;
 }
 function showCards(){
  const nav=$('cards');
+ let latestAlert=-1;
  if(!nav.children.length)groups.forEach(([label,id,funds],i)=>{
   let btn=document.createElement('button');btn.className='card';btn.title=Object.entries(funds).map(([c,n])=>c+' '+n).join(' / ');
   btn.innerHTML='<b>'+label+'</b><span class="status"><span class="badge"></span><span class="count"></span></span>';
@@ -95,10 +97,12 @@ function showCards(){
   if(i===group)tracked=m;
   let lit=m.lit;
   if(follow()&&lit)lit=Date.parse(date+'T'+cnTime()[1]+':00+08:00')-Date.parse(date+'T'+times[m.last.i]+':00+08:00')<300000;
+  if(lit)latestAlert=Math.max(latestAlert,m.last.i);
   btn.setAttribute('aria-pressed',String(i===group));btn.classList.toggle('alarm',lit);
   btn.querySelector('.badge').textContent=lit?'放量异动':'当前未触发';
   btn.querySelector('.count').textContent=n?n+' 次':'';
  });
+ alertSound.observe(follow()&&!playing,date,cut,latestAlert,z);
 }
 function renderMinutes(){
  cut=Math.min(cut,max());showCards();
@@ -106,7 +110,7 @@ function renderMinutes(){
  $('position').max=max();$('position').value=cut;$('position').style.setProperty('--done',cut/Math.max(max(),1)*100+'%');
  $('position').setAttribute('aria-valuetext',times[cut]);set('clock',times[cut]);
  $('play').innerHTML=playing?'Ⅱ　暂停':'<svg viewBox="0 0 24 24" style="fill:currentColor"><path d="m7 4 12 8-12 8z"/></svg>回放';
- set('mtitle',k+' · 分钟级监测');set('mmeta',date+' '+times[cut]+' · '+(playing||cut<max()?'逐分钟回放':follow()?(cut===240?'收盘行情':'分时更新'):max()<240?'盘中快照':'历史回放')+($('auto').checked?' · 自动更新':''));
+ set('mtitle',k+' · 分钟级监测');set('mmeta',dateLabel(date)+' '+times[cut]+' · '+(playing||cut<max()?'逐分钟回放':follow()?(cut===240?'收盘行情':'分时更新'):max()<240?'盘中快照':'历史回放')+($('auto').checked?' · 自动更新':''));
  set('iname',k);set('iunit',k+'（点）');set('yclose','昨收 '+fmt(m.prev)+' 点');
  set('aunit',(src==='新浪'?'估算':'')+'成交额（亿元）');
  chart=drawChart('minute',true,times,m.amounts,m.points,{...m,mark:new Set(m.events.map(e=>e.i))});
@@ -121,7 +125,7 @@ function renderMinutes(){
 function renderFlows(){
  const label=g()[0],cur=flow(date,g());
  flows=historyDays().filter(d=>d<=date&&flow(d,g()).value!==null).slice(-30).map(d=>flow(d,g()));
- set('ftitle',label+' · 日度净流入 / 流出');set('fmeta',date+(cur.value===null?' 份额或净值待披露'+(flows.length?'，图示截至 '+flows.at(-1).date:''):'　·　盘后复核'));
+ set('ftitle',label+' · 日度净流入 / 流出');set('fmeta',dateLabel(date)+(cur.value===null?' 份额或净值待披露'+(flows.length?'，图示截至 '+dateLabel(flows.at(-1).date):''):'　·　盘后复核'));
  set('cash',cur.value===null?'待披露':signed(cur.value));$('cash').className='money '+tone(cur.value);
  set('findex',label+'收盘');set('fiunit',label+'（点）');
  if(flows.length)flowChart=drawChart('net',false,flows.map(r=>r.date),flows.map(r=>r.value),flows.map(r=>r.close));
@@ -129,7 +133,7 @@ function renderFlows(){
  $('net').parentElement.hidden=!flows.length;
  set('fsource',(DATA.source==='Tushare'?'Tushare 份额与净值':'沪深交易所份额 · 天天基金净值')+'　|　'+flows.length+' 个已披露交易日');
  const detail=cur.value===null&&cur.rows.every(x=>x.cash===null)&&flows.length?flows.at(-1):cur;
- $('products').innerHTML='<table><thead><tr><th>产品明细'+(detail.date!==date?' · '+detail.date.slice(5):'')+'</th><th>基金份额（亿份）</th><th>份额变化（亿份）</th><th>单位净值（元）</th><th>净申赎（亿元）</th></tr></thead><tbody>'+detail.rows.map(r=>'<tr><td>'+name(r.c)+'<small>'+r.c+'</small></td><td>'+fmt(r.total==null?null:r.total/1e4)+'</td><td class="'+tone(r.delta)+'">'+signed(r.delta)+'</td><td>'+fmt(r.nav,4)+'</td><td class="'+tone(r.cash)+'"><b>'+signed(r.cash)+'</b></td></tr>').join('')+'</tbody></table>';
+ $('products').innerHTML='<table><thead><tr><th>产品明细'+(detail.date!==date?' · '+dateLabel(detail.date).slice(5):'')+'</th><th>基金份额（亿份）</th><th>份额变化（亿份）</th><th>单位净值（元）</th><th>净申赎（亿元）</th></tr></thead><tbody>'+detail.rows.map(r=>'<tr><td>'+name(r.c)+'<small>'+r.c+'</small></td><td>'+fmt(r.total==null?null:r.total/1e4)+'</td><td class="'+tone(r.delta)+'">'+signed(r.delta)+'</td><td>'+fmt(r.nav,4)+'</td><td class="'+tone(r.cash)+'"><b>'+signed(r.cash)+'</b></td></tr>').join('')+'</tbody></table>';
 }
 function render(){renderMinutes();renderFlows()}
 function stop(){clearInterval(playing);playing=null}
@@ -155,18 +159,18 @@ function backtest(){
    const per=ds.map(d=>calc(d)[c].filter(v=>v!=null&&v>=z).length).sort((a,b)=>a-b);
    return '<tr><td>'+name(c)+'<small>'+c+'</small></td><td>'+sum(per)+'</td><td>'+(n?(per[(n-1)>>1]+per[n>>1])/2:0)+'</td></tr>'
  }).join('')+'</tbody></table>';
- set('coverage','当前可回放 '+datesList()[0]+' 至 '+datesList().at(-1)+'。每个交易日使用前 20 个已存完整日作基线。');
+ set('coverage','当前可回放 '+dateLabel(datesList()[0])+' 至 '+dateLabel(datesList().at(-1))+'。每个交易日使用前 20 个已存完整日作基线。');
 }
 $('options').onclick=()=>{stop();renderMinutes();backtest();$('settings').showModal()};
 $('close').onclick=()=>$('settings').close();
 $('z').onchange=e=>{z=+e.target.value;try{localStorage.setItem('broad-etf-z',String(z))}catch{}backtest();renderMinutes()};
 $('dl').onclick=()=>{
- const rows=[['日期','时间','指数','点位','产品代码','成交量_份','成交额_元','Z','触发','来源']];
+ const rows=[['日期','星期','时间','指数','点位','产品代码','成交量_份','成交额_元','Z','触发','来源']];
  for(let i=0;i<=cut;i++)for(const c of tracked.list){
- const q=calc(date)[c][i];rows.push([date,times[i],g()[0],tracked.points[i],c,day().f[c][0][i],day().f[c][1][i],q?.toFixed(5)??'',q!==null&&q>=z?1:0,day().src==='新浪'?'新浪估算成交额':day().src]);
+ const q=calc(date)[c][i];rows.push([date,weekday(date),times[i],g()[0],tracked.points[i],c,day().f[c][0][i],day().f[c][1][i],q?.toFixed(5)??'',q!==null&&q>=z?1:0,day().src==='新浪'?'新浪估算成交额':day().src]);
  }
- rows.push([],['日期','指数','指数收盘','产品代码','份额变化_亿份','单位净值','估算净申赎_亿元']);
- flows.forEach(f=>f.rows.forEach(r=>rows.push([f.date,g()[0],f.close,r.c,r.delta.toFixed(5),r.nav,r.cash.toFixed(6)])));
+ rows.push([],['日期','星期','指数','指数收盘','产品代码','份额变化_亿份','单位净值','估算净申赎_亿元']);
+ flows.forEach(f=>f.rows.forEach(r=>rows.push([f.date,weekday(f.date),g()[0],f.close,r.c,r.delta.toFixed(5),r.nav,r.cash.toFixed(6)])));
  const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(x=>x.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download=g()[0]+'_'+date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
 };

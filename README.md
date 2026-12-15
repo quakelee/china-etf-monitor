@@ -12,6 +12,8 @@ python3 -B ETF本地服务/server.py
 
 打开 [本机看板](http://127.0.0.1:8717/)。服务仅监听本机回环地址。关闭网页不影响采集，前台进程可用 Ctrl+C 退出。若已安装登录项，直接访问看板即可。需要并行测试时加上 `--port 8718`。
 
+点击页面顶部的「提示音关」开启并试听异动铃声。保持网页打开并跟随最新行情，7 个指数组同一分钟触发时只响一次。
+
 ## macOS 登录时自动运行
 
 在 Finder 双击 `ETF本地服务/打开看板.command`，或在终端执行以下命令。
@@ -41,11 +43,12 @@ python3 -B update_etf.py --output ETF看板-更新.html
 
 `web/` 包含前端模板、计算逻辑、两种数据加载方式和 [Chart.js 许可](web/chart-license.txt)。`ETF本地服务/seed.json.gz` 是首次启动和离线构建共用的历史样本。修改前端后运行 `python3 -B build.py` 会用样本重新生成两份 HTML，独立网页中的自定义更新会被覆盖。
 
-以下检查无需联网。最后一项需要 Node.js 18 或更新版本。登录项和 Tushare 测试使用模拟接口，不会操作系统服务或真实账户。
+以下检查无需联网。最后两项需要 Node.js 18 或更新版本。登录项和 Tushare 测试使用模拟接口，不会操作系统服务或真实账户。
 
 ```sh
 python3 -B build.py --check
 python3 -B -m unittest discover -s tests
 python3 -B -m tests.tushare_fixture
 node tests/monitor.cjs
+node tests/sound.cjs
 ```

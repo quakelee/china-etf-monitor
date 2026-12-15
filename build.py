@@ -42,7 +42,7 @@ def render(service):
         ("@LICENSE@", read("chart-license.txt")),
         ("@CHART@", read("chart.js").split("//# sourceMappingURL")[0]),
         ("@ENGINE@", read("engine.js")),
-        ("@APP@", app),
+        ("@APP@", read("sound.js") + app),
         ("@DATA@", data),
     ]:
         page = replace_once(page, tag, value)

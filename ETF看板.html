@@ -17,6 +17,10 @@ button:disabled{cursor:default;opacity:.45}button:focus-visible,select:focus-vis
 svg{width:16px;height:16px;flex-shrink:0;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
 .actions,.controls{gap:8px;flex-wrap:wrap}
 .actions button,.actions select{height:38px;font-size:13px;font-weight:550}
+#sound[aria-pressed=true]{background:#edf6f1;color:#28634e;border-color:#a8cabe}
+#sound[aria-pressed=true] .strike{display:none}
+#sound.waiting{background:#fff7e6;color:#93561e;border-color:#e3c494}
+@media(max-width:500px){.actions #sound{order:4}.actions .datebox{width:100%}.actions #date{width:100%}.actions button{flex:auto}}
 #date{min-width:139px;font-size:14px}
 .datebox{display:flex;gap:9px;align-items:center;margin-right:4px}
 .muted,.meta,.datebox label{color:var(--muted);font-size:12px}
@@ -73,6 +77,7 @@ dialog a{color:var(--blue)}.callout{background:#f5f3ef;padding:12px 14px;border-
 <header><div><h1>重点宽基ETF观察看板</h1><p class="subtitle">12 只 ETF 每分钟成交额与指数分时走势</p></div>
 <div class="actions">
 <div class="datebox"><label for="date">观察日期</label><select id="date" aria-label="观察日期"></select></div>
+<button id="sound" aria-pressed="false" title="点击开启并试听异动提示音"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a7 7 0 0 1 14 0v4l2 4H3l2-4zM10 21h4"/><path class="strike" d="M2 2l20 20"/></svg><span>提示音关</span></button>
 <button id="options"><svg viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.3"/><circle cx="15" cy="17" r="2.3"/></svg>预警设置</button>
 <button class="primary" id="refresh"><svg viewBox="0 0 24 24"><path d="M20.5 11a8.5 8.5 0 1 0-2 6.5M21 4v7h-7"/></svg><span id="refreshLabel">更新分时</span></button>
 </div></header>
@@ -106,6 +111,8 @@ dialog a{color:var(--blue)}.callout{background:#f5f3ef;padding:12px 14px;border-
 <div class="callout" id="backtest"></div><div class="scroll" id="tickerStats"></div>
 <p>每只 ETF 分别取此前 20 个完整交易日同一时刻前后各 5 分钟的正成交量，不跨午休。对分钟成交量取自然对数，用历史样本均值和样本标准差计算 Z 分数。阈值为试用设定，原文未公布最终参数。模型上尾仅表示异常程度，不能当成真实发生概率。</p>
 <p>同一指数内任一产品触发即标红，同分钟合并计数。09:30–09:34 和 14:56–15:00 只画柱。亮灯持续 5 分钟，重复触发重新计时，红点保留到当日结束。点红点或明细中的时间可定位回放。</p>
+<h3>异动提示音</h3>
+<p>点击顶部铃铛开启并试听。实时跟随期间，任一指数组出现新异动就会响一声，同一分钟合并提醒。历史回放、调节灵敏度和首次加载静音。请保持网页打开，若浏览器暂停声音，点击「恢复声音」。</p>
 <h3>行情更新</h3>
 <p><label><input type="checkbox" id="auto"> 交易时段每 60 秒尝试更新分时，自动跟随最新分钟</label></p>
 <p>点击「更新分时」向腾讯财经请求 12 只 ETF 和 7 个指数的近期分时，行情可能延迟。切换历史日期或回放时暂停跟随。页面关闭后停止监测。联网刷新仅在当前页面生效。</p>
@@ -152,6 +159,26 @@ const pad=n=>String(n).padStart(2,'0');
 const stamp=i=>{let t=i+(i>120?660:570);return pad(Math.floor(t/60))+':'+pad(t%60)};
 const times=Array.from({length:241},(_,i)=>stamp(i));
 function cnTime(now=Date.now()){const s=new Date(now+8*3600000).toISOString();return [s.slice(0,10),s.slice(11,16)]}
+// 交易日期按北京时间给出。用 UTC 读取日历上的星期，不随浏览器时区偏移。
+function weekday(iso){
+ const day=new Date(iso+'T00:00:00Z').getUTCDay();
+ return Number.isNaN(day)?'':'周'+'日一二三四五六'[day];
+}
+function dateLabel(value,reference=''){
+ if(!value)return '—';
+ const match=/^((?:\d{4}-)?\d{2}-\d{2})(.*)$/.exec(value);
+ if(!match)return value;
+ const [,stamp,rest]=match;
+ let iso=stamp;
+ if(stamp.length===5){
+  // 服务的上次检查时间仅含月日，元旦前的检查可能属于上一年。
+  const today=reference.slice(0,10)||cnTime()[0];
+  const year=Number(today.slice(0,4))-(stamp>today.slice(5)?1:0);
+  iso=year+'-'+stamp;
+ }
+ const label=weekday(iso);
+ return label?stamp+'（'+label+'）'+rest:value;
+}
 function npoints(day){return day.f['588080'][0].length}
 const historyDays=()=>Object.keys(DATA.days).filter(d=>npoints(DATA.days[d])===241).sort();
 const datesList=()=>Object.keys(DATA.days).sort().filter((_,i)=>i>=20);
@@ -204,6 +231,89 @@ function tail(z){
  return Math.exp(-z*z/2)/Math.sqrt(2*Math.PI)*v*(.31938153+v*(-.356563782+v*(1.781477937+v*(-1.821255978+v*1.330274429))));
 }
 
+// 所有指数共用一个铃声。只比较实时快照，不给历史红点补发提示。
+const alertSound=(()=>{
+ const button=document.getElementById('sound');
+ const Audio=window.AudioContext||window.webkitAudioContext;
+ const preference='broad-etf-sound',lastKey='broad-etf-sound-minute';
+ let context,enabled=false,previous=null;
+ const running=()=>enabled&&context?.state==='running';
+ function display(){
+  const active=running(),waiting=enabled&&!active;
+  button.classList.toggle('waiting',waiting);
+  button.setAttribute('aria-pressed',String(!!active));
+  button.querySelector('span').textContent=active?'提示音开':waiting?'恢复声音':'提示音关';
+  button.title=active?'关闭异动提示音':'点击开启并试听异动提示音';
+ }
+ function prepare(){
+  if(!context||context.state==='closed'){
+   context=new Audio();
+   context.onstatechange=display;
+  }
+ }
+ function ring(){
+  // 两个略有重叠的音符，短起音、自然衰减，避免突兀的爆音。
+  const start=context.currentTime+0.015;
+  for(const [offset,pitch] of [[0,987.77],[0.19,783.99]]){
+   for(const [ratio,volume] of [[1,0.135],[2.01,0.024]]){
+    const tone=context.createOscillator(),gain=context.createGain(),t=start+offset;
+    tone.frequency.value=pitch*ratio;
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(volume,t+0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001,t+0.72);
+    tone.connect(gain).connect(context.destination);
+    tone.start(t);tone.stop(t+0.74);
+   }
+  }
+ }
+ function unavailable(){
+  enabled=false;display();
+  button.querySelector('span').textContent='声音不可用';
+  button.title='请允许网页播放声音后重试';
+ }
+ button.onclick=async()=>{
+  if(running()){
+   enabled=false;
+   context.close().catch(()=>{});
+   context=null;
+  }else{
+   try{
+    prepare();
+    enabled=true;display();
+    await context.resume();
+    if(running())ring();
+   }catch{unavailable();return}
+  }
+  try{localStorage.setItem(preference,enabled?'on':'off')}catch{}
+  display();
+ };
+ try{enabled=localStorage.getItem(preference)==='on'}catch{}
+ if(enabled){
+  try{prepare();display()}catch{unavailable()}
+ }
+ function notify(key){
+  const play=()=>{
+   if(!running())return;
+   try{
+    if(localStorage.getItem(lastKey)===key)return;
+    localStorage.setItem(lastKey,key);
+   }catch{}
+   try{ring()}catch{unavailable()}
+  };
+  // 多个同源看板打开时，按交易日与分钟去重。
+  if(navigator.locks)navigator.locks.request(lastKey,play).catch(play);
+  else play();
+ }
+ function observe(live,date,cut,hit,threshold){
+  const old=previous;
+  previous=live?{date,cut,hit,threshold}:null;
+  if(!live||!old||old.date!==date||old.threshold!==threshold||!running())return;
+  // 当前分钟的成交量可能在下一次采样时才达到阈值。
+  if(hit<old.cut||hit<=old.hit||hit<0)return;
+  notify(date+'/'+hit);
+ }
+ return {observe};
+})();
 const $=id=>document.getElementById(id), fmt=(v,n=2)=>v==null?'—':v.toLocaleString('zh-CN',{minimumFractionDigits:n,maximumFractionDigits:n}), signed=v=>v==null?'—':(v>0?'+':'')+fmt(v),tone=v=>v>0?'up':v<0?'down':'';
 const red='#b0432f',green='#32765f',gold='#df8732',ink='#465064';
 let group=4,date=historyDays().at(-1),cut=240,z=3,playing=null,realtime=false,chart,flowChart,tracked,flows,busy=false;
@@ -246,7 +356,7 @@ function drawChart(canvas,intra,labels,bar,line,other){
  const right={min:Math.floor(lo-padY),max:Math.ceil(hi+padY)};
  const yMax=intra?Math.max(.1,...bar)*1.11:undefined;
  const tip={filter:item=>item.datasetIndex===0,backgroundColor:'#202939f7',displayColors:false,cornerRadius:7,padding:12,titleFont:{size:13},bodyFont:{size:12},bodySpacing:5,callbacks:{
-  title:items=>items.length?(intra?date+'  '+times[items[0].dataIndex]:flows[items[0].dataIndex].date):'',
+  title:items=>items.length?(intra?dateLabel(date)+'  '+times[items[0].dataIndex]:dateLabel(flows[items[0].dataIndex].date)):'',
   label:item=>{
    const i=item.dataIndex;
    if(intra){
@@ -277,7 +387,8 @@ function drawChart(canvas,intra,labels,bar,line,other){
     callback:function(v){
      const narrow=this.chart.width<620;
      if(intra)return (narrow?[0,60,120,180,240]:[0,30,60,90,120,150,180,210,240]).includes(v)?pointName(v):'';
-     return (v===labels.length-1||((labels.length-1-v)%(narrow?7:3)===0))?labels[v].slice(5):''
+     const stride=Math.max(narrow?7:3,Math.ceil(labels.length*48/Math.max(1,this.chart.width-105)));
+     return (labels.length-1-v)%stride===0?[labels[v].slice(5),weekday(labels[v])]:''
     }}},
    y:{type:'linear',position:'left',beginAtZero:true,suggestedMax:yMax,grace:intra?0:'5%',grid:{color:ctx=>ctx.tick.value===0?'#c2c0b9':gridColor,drawTicks:false},border:{display:false,dash:[3,3]},ticks:{maxTicksLimit:7,padding:7}},
    y2:{axis:'y',type:'linear',position:'right',...right,grid:{display:false},border:{display:false},ticks:{maxTicksLimit:7,padding:7,callback:v=>fmt(v,Number.isInteger(v)?0:1)}}
@@ -286,11 +397,12 @@ function drawChart(canvas,intra,labels,bar,line,other){
 }
 Chart.defaults.font.family='-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';Chart.defaults.font.size=11.5;Chart.defaults.color='#767875';
 function updateDates(){
- $('date').innerHTML=datesList().reverse().map(d=>'<option value="'+d+'">'+d+(npoints(DATA.days[d])<241?' · 盘中':'')+'</option>').join('');
+ $('date').innerHTML=datesList().reverse().map(d=>'<option value="'+d+'">'+dateLabel(d)+(npoints(DATA.days[d])<241?' · 盘中':'')+'</option>').join('');
  $('date').value=date;
 }
 function showCards(){
  const nav=$('cards');
+ let latestAlert=-1;
  if(!nav.children.length)groups.forEach(([label,id,funds],i)=>{
   let btn=document.createElement('button');btn.className='card';btn.title=Object.entries(funds).map(([c,n])=>c+' '+n).join(' / ');
   btn.innerHTML='<b>'+label+'</b><span class="status"><span class="badge"></span><span class="count"></span></span>';
@@ -301,10 +413,12 @@ function showCards(){
   if(i===group)tracked=m;
   let lit=m.lit;
   if(follow()&&lit)lit=Date.parse(date+'T'+cnTime()[1]+':00+08:00')-Date.parse(date+'T'+times[m.last.i]+':00+08:00')<300000;
+  if(lit)latestAlert=Math.max(latestAlert,m.last.i);
   btn.setAttribute('aria-pressed',String(i===group));btn.classList.toggle('alarm',lit);
   btn.querySelector('.badge').textContent=lit?'放量异动':'当前未触发';
   btn.querySelector('.count').textContent=n?n+' 次':'';
  });
+ alertSound.observe(follow()&&!playing,date,cut,latestAlert,z);
 }
 function renderMinutes(){
  cut=Math.min(cut,max());showCards();
@@ -312,7 +426,7 @@ function renderMinutes(){
  $('position').max=max();$('position').value=cut;$('position').style.setProperty('--done',cut/Math.max(max(),1)*100+'%');
  $('position').setAttribute('aria-valuetext',times[cut]);set('clock',times[cut]);
  $('play').innerHTML=playing?'Ⅱ　暂停':'<svg viewBox="0 0 24 24" style="fill:currentColor"><path d="m7 4 12 8-12 8z"/></svg>回放';
- set('mtitle',k+' · 分钟级监测');set('mmeta',date+' '+times[cut]+' · '+(playing||cut<max()?'逐分钟回放':follow()?(cut===240?'收盘行情':'分时更新'):max()<240?'盘中快照':'历史回放')+($('auto').checked?' · 自动更新':''));
+ set('mtitle',k+' · 分钟级监测');set('mmeta',dateLabel(date)+' '+times[cut]+' · '+(playing||cut<max()?'逐分钟回放':follow()?(cut===240?'收盘行情':'分时更新'):max()<240?'盘中快照':'历史回放')+($('auto').checked?' · 自动更新':''));
  set('iname',k);set('iunit',k+'（点）');set('yclose','昨收 '+fmt(m.prev)+' 点');
  set('aunit',(src==='新浪'?'估算':'')+'成交额（亿元）');
  chart=drawChart('minute',true,times,m.amounts,m.points,{...m,mark:new Set(m.events.map(e=>e.i))});
@@ -327,7 +441,7 @@ function renderMinutes(){
 function renderFlows(){
  const label=g()[0],cur=flow(date,g());
  flows=historyDays().filter(d=>d<=date&&flow(d,g()).value!==null).slice(-30).map(d=>flow(d,g()));
- set('ftitle',label+' · 日度净流入 / 流出');set('fmeta',date+(cur.value===null?' 份额或净值待披露'+(flows.length?'，图示截至 '+flows.at(-1).date:''):'　·　盘后复核'));
+ set('ftitle',label+' · 日度净流入 / 流出');set('fmeta',dateLabel(date)+(cur.value===null?' 份额或净值待披露'+(flows.length?'，图示截至 '+dateLabel(flows.at(-1).date):''):'　·　盘后复核'));
  set('cash',cur.value===null?'待披露':signed(cur.value));$('cash').className='money '+tone(cur.value);
  set('findex',label+'收盘');set('fiunit',label+'（点）');
  if(flows.length)flowChart=drawChart('net',false,flows.map(r=>r.date),flows.map(r=>r.value),flows.map(r=>r.close));
@@ -335,7 +449,7 @@ function renderFlows(){
  $('net').parentElement.hidden=!flows.length;
  set('fsource',(DATA.source==='Tushare'?'Tushare 份额与净值':'沪深交易所份额 · 天天基金净值')+'　|　'+flows.length+' 个已披露交易日');
  const detail=cur.value===null&&cur.rows.every(x=>x.cash===null)&&flows.length?flows.at(-1):cur;
- $('products').innerHTML='<table><thead><tr><th>产品明细'+(detail.date!==date?' · '+detail.date.slice(5):'')+'</th><th>基金份额（亿份）</th><th>份额变化（亿份）</th><th>单位净值（元）</th><th>净申赎（亿元）</th></tr></thead><tbody>'+detail.rows.map(r=>'<tr><td>'+name(r.c)+'<small>'+r.c+'</small></td><td>'+fmt(r.total==null?null:r.total/1e4)+'</td><td class="'+tone(r.delta)+'">'+signed(r.delta)+'</td><td>'+fmt(r.nav,4)+'</td><td class="'+tone(r.cash)+'"><b>'+signed(r.cash)+'</b></td></tr>').join('')+'</tbody></table>';
+ $('products').innerHTML='<table><thead><tr><th>产品明细'+(detail.date!==date?' · '+dateLabel(detail.date).slice(5):'')+'</th><th>基金份额（亿份）</th><th>份额变化（亿份）</th><th>单位净值（元）</th><th>净申赎（亿元）</th></tr></thead><tbody>'+detail.rows.map(r=>'<tr><td>'+name(r.c)+'<small>'+r.c+'</small></td><td>'+fmt(r.total==null?null:r.total/1e4)+'</td><td class="'+tone(r.delta)+'">'+signed(r.delta)+'</td><td>'+fmt(r.nav,4)+'</td><td class="'+tone(r.cash)+'"><b>'+signed(r.cash)+'</b></td></tr>').join('')+'</tbody></table>';
 }
 function render(){renderMinutes();renderFlows()}
 function stop(){clearInterval(playing);playing=null}
@@ -361,18 +475,18 @@ function backtest(){
    const per=ds.map(d=>calc(d)[c].filter(v=>v!=null&&v>=z).length).sort((a,b)=>a-b);
    return '<tr><td>'+name(c)+'<small>'+c+'</small></td><td>'+sum(per)+'</td><td>'+(n?(per[(n-1)>>1]+per[n>>1])/2:0)+'</td></tr>'
  }).join('')+'</tbody></table>';
- set('coverage','当前可回放 '+datesList()[0]+' 至 '+datesList().at(-1)+'。每个交易日使用前 20 个已存完整日作基线。');
+ set('coverage','当前可回放 '+dateLabel(datesList()[0])+' 至 '+dateLabel(datesList().at(-1))+'。每个交易日使用前 20 个已存完整日作基线。');
 }
 $('options').onclick=()=>{stop();renderMinutes();backtest();$('settings').showModal()};
 $('close').onclick=()=>$('settings').close();
 $('z').onchange=e=>{z=+e.target.value;try{localStorage.setItem('broad-etf-z',String(z))}catch{}backtest();renderMinutes()};
 $('dl').onclick=()=>{
- const rows=[['日期','时间','指数','点位','产品代码','成交量_份','成交额_元','Z','触发','来源']];
+ const rows=[['日期','星期','时间','指数','点位','产品代码','成交量_份','成交额_元','Z','触发','来源']];
  for(let i=0;i<=cut;i++)for(const c of tracked.list){
- const q=calc(date)[c][i];rows.push([date,times[i],g()[0],tracked.points[i],c,day().f[c][0][i],day().f[c][1][i],q?.toFixed(5)??'',q!==null&&q>=z?1:0,day().src==='新浪'?'新浪估算成交额':day().src]);
+ const q=calc(date)[c][i];rows.push([date,weekday(date),times[i],g()[0],tracked.points[i],c,day().f[c][0][i],day().f[c][1][i],q?.toFixed(5)??'',q!==null&&q>=z?1:0,day().src==='新浪'?'新浪估算成交额':day().src]);
  }
- rows.push([],['日期','指数','指数收盘','产品代码','份额变化_亿份','单位净值','估算净申赎_亿元']);
- flows.forEach(f=>f.rows.forEach(r=>rows.push([f.date,g()[0],f.close,r.c,r.delta.toFixed(5),r.nav,r.cash.toFixed(6)])));
+ rows.push([],['日期','星期','指数','指数收盘','产品代码','份额变化_亿份','单位净值','估算净申赎_亿元']);
+ flows.forEach(f=>f.rows.forEach(r=>rows.push([f.date,weekday(f.date),g()[0],f.close,r.c,r.delta.toFixed(5),r.nav,r.cash.toFixed(6)])));
  const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(x=>x.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download=g()[0]+'_'+date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
 };
@@ -437,7 +551,7 @@ async function refresh(){
   const hist=historyDays().filter(d=>d<date);
   let gaps=hist.slice(-20).concat(date).some((d,i,a)=>i>0&&Date.parse(d)-Date.parse(a[i-1])>4*864e5);
   const [today,hm]=cnTime();
-  notice(gaps?'历史基线可能不连续。请用配套 Python 脚本补齐历史，再参考预警。':date!==today?'行情源最近交易日为 '+date+'，当前展示该日数据。':(hm>='09:35'&&hm<'11:31'||hm>='13:05'&&hm<'15:05')&&Date.parse(date+'T'+hm)-Date.parse(date+'T'+times[cut])>4*60000?'分时行情可能延迟，请核对图上时间。':'');
+  notice(gaps?'历史基线可能不连续。请用配套 Python 脚本补齐历史，再参考预警。':date!==today?'行情源最近交易日为 '+dateLabel(date)+'，当前展示该日数据。':(hm>='09:35'&&hm<'11:31'||hm>='13:05'&&hm<'15:05')&&Date.parse(date+'T'+hm)-Date.parse(date+'T'+times[cut])>4*60000?'分时行情可能延迟，请核对图上时间。':'');
   updateDates();render();
  }catch(e){notice(e.message)}finally{busy=false;$('refresh').disabled=false;set('refreshLabel','更新分时')}
 }

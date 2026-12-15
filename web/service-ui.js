@@ -4,9 +4,9 @@ function displayStatus(s){
  const warn=[s.minuteIssue,s.dailyIssue,m.length?'有 '+m.length+' 个交易日的分时待补齐':''].filter(Boolean);
  set('backend',warn.length?'自动重试中':s.session?'盘中每分钟采集':'休市时段');
  $('backend').classList.toggle('warn',!!warn.length);
- set('asof','行情 '+s.asOf);
- set('verified','净申赎已核对至 '+s.flowAsOf+(p.length?' · '+p.length+' 日待补齐':''));
- set('health','服务启动于 '+s.started+'。上次分时检查 '+(s.minuteCheck||'进行中')+'，上次日度核对 '+(s.dailyCheck||'进行中')+'。'+(p.length?'尚待披露的日期为 '+p.join('、')+'。':''));
+ set('asof','行情 '+dateLabel(s.asOf));
+ set('verified','净申赎已核对至 '+dateLabel(s.flowAsOf)+(p.length?' · '+p.length+' 日待补齐':''));
+ set('health','服务启动于 '+dateLabel(s.started)+'。上次分时检查 '+(s.minuteCheck?dateLabel(s.minuteCheck,s.serverTime):'进行中')+'，上次日度核对 '+(s.dailyCheck?dateLabel(s.dailyCheck,s.serverTime):'进行中')+'。'+(p.length?'尚待披露的日期为 '+p.map(d=>dateLabel(d)).join('、')+'。':''));
  notice(warn.join('。'));
 }
 function tracking(on){

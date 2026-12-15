@@ -4,6 +4,26 @@ const pad=n=>String(n).padStart(2,'0');
 const stamp=i=>{let t=i+(i>120?660:570);return pad(Math.floor(t/60))+':'+pad(t%60)};
 const times=Array.from({length:241},(_,i)=>stamp(i));
 function cnTime(now=Date.now()){const s=new Date(now+8*3600000).toISOString();return [s.slice(0,10),s.slice(11,16)]}
+// 交易日期按北京时间给出。用 UTC 读取日历上的星期，不随浏览器时区偏移。
+function weekday(iso){
+ const day=new Date(iso+'T00:00:00Z').getUTCDay();
+ return Number.isNaN(day)?'':'周'+'日一二三四五六'[day];
+}
+function dateLabel(value,reference=''){
+ if(!value)return '—';
+ const match=/^((?:\d{4}-)?\d{2}-\d{2})(.*)$/.exec(value);
+ if(!match)return value;
+ const [,stamp,rest]=match;
+ let iso=stamp;
+ if(stamp.length===5){
+  // 服务的上次检查时间仅含月日，元旦前的检查可能属于上一年。
+  const today=reference.slice(0,10)||cnTime()[0];
+  const year=Number(today.slice(0,4))-(stamp>today.slice(5)?1:0);
+  iso=year+'-'+stamp;
+ }
+ const label=weekday(iso);
+ return label?stamp+'（'+label+'）'+rest:value;
+}
 function npoints(day){return day.f['588080'][0].length}
 const historyDays=()=>Object.keys(DATA.days).filter(d=>npoints(DATA.days[d])===241).sort();
 const datesList=()=>Object.keys(DATA.days).sort().filter((_,i)=>i>=20);
