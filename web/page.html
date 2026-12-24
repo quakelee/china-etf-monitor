@@ -63,6 +63,11 @@ dialog{width:min(620px,94vw);max-height:87vh;overflow:auto;border:0;padding:24px
 dialog::backdrop{background:#24221963}
 dialog p,dialog li{font-size:13px;line-height:1.8;color:#565752;margin:6px 0 11px}
 dialog .line{flex-wrap:wrap;gap:7px}dialog h3{margin-top:17px}
+.sound-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;font-weight:600;cursor:pointer}
+#defaultSound{appearance:none;flex:none;width:38px;height:22px;border-radius:12px;background:#a09f99;cursor:pointer;margin:0;padding:3px}
+#defaultSound::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:white}
+#defaultSound:checked{background:var(--green)}
+#defaultSound:checked::before{transform:translateX(16px)}
 dialog a{color:var(--blue)}.callout{background:#f5f3ef;padding:12px 14px;border-radius:8px;margin-top:12px;font-size:13px}
 #notice{font-size:13px;border-radius:6px;background:#fff8e8;padding:9px 13px;margin-bottom:12px;color:#805021}
 [hidden]{display:none!important} #dl{color:var(--blue)}
@@ -106,13 +111,15 @@ dialog a{color:var(--blue)}.callout{background:#f5f3ef;padding:12px 14px;border-
 </main>
 <dialog id="settings">
 <div class="head"><h2>预警设置与数据口径</h2><button id="close" aria-label="关闭设置">关闭</button></div>
+<label class="sound-choice" for="defaultSound">默认开启异动提示音<input type="checkbox" role="switch" id="defaultSound" checked aria-describedby="soundHelp"></label>
+<p id="soundHelp">修改后立即生效，下次打开看板时沿用。顶部铃铛只控制当前页面。若浏览器暂停播放，点击「恢复声音」即可试听。</p>
+<p id="soundSaveError" role="status" hidden>浏览器未能保存偏好，本次设置仅在当前页面生效。</p>
 <h3>放量灵敏度</h3>
 <div class="line"><label for="z">单只 ETF 的 Z 分数达到</label><select id="z"><option value="2.5">2.5　灵敏</option><option value="3">3.0　默认</option><option value="3.09">3.09　理论上尾约 0.1%</option><option value="3.5">3.5　较严格</option><option value="4">4.0　严格</option><option value="4.5">4.5　极端</option></select></div>
 <div class="callout" id="backtest"></div><div class="scroll" id="tickerStats"></div>
 <p>每只 ETF 分别取此前 20 个完整交易日同一时刻前后各 5 分钟的正成交量，不跨午休。对分钟成交量取自然对数，用历史样本均值和样本标准差计算 Z 分数。阈值为试用设定，原文未公布最终参数。模型上尾仅表示异常程度，不能当成真实发生概率。</p>
 <p>同一指数内任一产品触发即标红，同分钟合并计数。09:30–09:34 和 14:56–15:00 只画柱。亮灯持续 5 分钟，重复触发重新计时，红点保留到当日结束。点红点或明细中的时间可定位回放。</p>
-<h3>异动提示音</h3>
-<p>点击顶部铃铛开启并试听。实时跟随期间，任一指数组出现新异动就会响一声，同一分钟合并提醒。历史回放、调节灵敏度和首次加载静音。请保持网页打开，若浏览器暂停声音，点击「恢复声音」。</p>
+<p>实时跟随期间，任一指数组出现新异动就会响一声，同一分钟合并提醒。历史回放、调节灵敏度和首次加载静音。请保持网页打开。</p>
 <h3>行情更新</h3>
 <p><label><input type="checkbox" id="auto"> 交易时段每 60 秒尝试更新分时，自动跟随最新分钟</label></p>
 <p>点击「更新分时」向腾讯财经请求 12 只 ETF 和 7 个指数的近期分时，行情可能延迟。切换历史日期或回放时暂停跟随。页面关闭后停止监测。联网刷新仅在当前页面生效。</p>

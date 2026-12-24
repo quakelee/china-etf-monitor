@@ -63,6 +63,11 @@ dialog{width:min(620px,94vw);max-height:87vh;overflow:auto;border:0;padding:24px
 dialog::backdrop{background:#24221963}
 dialog p,dialog li{font-size:13px;line-height:1.8;color:#565752;margin:6px 0 11px}
 dialog .line{flex-wrap:wrap;gap:7px}dialog h3{margin-top:17px}
+.sound-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;font-weight:600;cursor:pointer}
+#defaultSound{appearance:none;flex:none;width:38px;height:22px;border-radius:12px;background:#a09f99;cursor:pointer;margin:0;padding:3px}
+#defaultSound::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:white}
+#defaultSound:checked{background:var(--green)}
+#defaultSound:checked::before{transform:translateX(16px)}
 dialog a{color:var(--blue)}.callout{background:#f5f3ef;padding:12px 14px;border-radius:8px;margin-top:12px;font-size:13px}
 #notice{font-size:13px;border-radius:6px;background:#fff8e8;padding:9px 13px;margin-bottom:12px;color:#805021}
 [hidden]{display:none!important} #dl{color:var(--blue)}
@@ -110,13 +115,15 @@ dialog a{color:var(--blue)}.callout{background:#f5f3ef;padding:12px 14px;border-
 </main>
 <dialog id="settings">
 <div class="head"><h2>预警设置与数据口径</h2><button id="close" aria-label="关闭设置">关闭</button></div>
+<label class="sound-choice" for="defaultSound">默认开启异动提示音<input type="checkbox" role="switch" id="defaultSound" checked aria-describedby="soundHelp"></label>
+<p id="soundHelp">修改后立即生效，下次打开看板时沿用。顶部铃铛只控制当前页面。若浏览器暂停播放，点击「恢复声音」即可试听。</p>
+<p id="soundSaveError" role="status" hidden>浏览器未能保存偏好，本次设置仅在当前页面生效。</p>
 <h3>放量灵敏度</h3>
 <div class="line"><label for="z">单只 ETF 的 Z 分数达到</label><select id="z"><option value="2.5">2.5　灵敏</option><option value="3">3.0　默认</option><option value="3.09">3.09　理论上尾约 0.1%</option><option value="3.5">3.5　较严格</option><option value="4">4.0　严格</option><option value="4.5">4.5　极端</option></select></div>
 <div class="callout" id="backtest"></div><div class="scroll" id="tickerStats"></div>
 <p>每只 ETF 分别取此前 20 个完整交易日同一时刻前后各 5 分钟的正成交量，不跨午休。对分钟成交量取自然对数，用历史样本均值和样本标准差计算 Z 分数。阈值为试用设定，原文未公布最终参数。模型上尾仅表示异常程度，不能当成真实发生概率。</p>
 <p>同一指数内任一产品触发即标红，同分钟合并计数。09:30–09:34 和 14:56–15:00 只画柱。亮灯持续 5 分钟，重复触发重新计时，红点保留到当日结束。点红点或明细中的时间可定位回放。</p>
-<h3>异动提示音</h3>
-<p>点击顶部铃铛开启并试听。实时跟随期间，任一指数组出现新异动就会响一声，同一分钟合并提醒。历史回放、调节灵敏度和首次加载静音。请保持网页打开，若浏览器暂停声音，点击「恢复声音」。</p>
+<p>实时跟随期间，任一指数组出现新异动就会响一声，同一分钟合并提醒。历史回放、调节灵敏度和首次加载静音。请保持网页打开。</p>
 <h3>本地服务</h3>
 <p><label><input type="checkbox" id="auto" checked> 页面跟随最新交易日和分钟</label></p>
 <p id="health" class="callout"></p><p>后台在北京时间 09:30–11:30、13:00–15:00 每分钟采集一次，午休和收盘后会再核对尾部数据。每日上午 08:35 起核对上一交易日的份额和净值。缺项白天每 15 分钟重试，休眠或离线后自动补取。</p>
@@ -235,8 +242,9 @@ function tail(z){
 // 所有指数共用一个铃声。只比较实时快照，不给历史红点补发提示。
 const alertSound=(()=>{
  const button=document.getElementById('sound');
+ const defaults=document.getElementById('defaultSound');
  const Audio=window.AudioContext||window.webkitAudioContext;
- const preference='broad-etf-sound',lastKey='broad-etf-sound-minute';
+ const preference='broad-etf-sound-default',lastKey='broad-etf-sound-minute';
  let context,enabled=false,previous=null;
  const running=()=>enabled&&context?.state==='running';
  function display(){
@@ -272,26 +280,46 @@ const alertSound=(()=>{
   button.querySelector('span').textContent='声音不可用';
   button.title='请允许网页播放声音后重试';
  }
- button.onclick=async()=>{
-  if(running()){
-   enabled=false;
-   context.close().catch(()=>{});
-   context=null;
-  }else{
-   try{
-    prepare();
-    enabled=true;display();
-    await context.resume();
-    if(running())ring();
-   }catch{unavailable();return}
+ async function setSound(on,preview=false){
+  enabled=on;
+  if(!on){
+   if(context){
+    context.onstatechange=null;
+    context.close().catch(()=>{});
+    context=null;
+   }
+   display();
+   return;
   }
-  try{localStorage.setItem(preference,enabled?'on':'off')}catch{}
+  try{prepare()}catch{unavailable();return}
+  const current=context;
   display();
- };
- try{enabled=localStorage.getItem(preference)==='on'}catch{}
- if(enabled){
-  try{prepare();display()}catch{unavailable()}
+  try{
+   if(!running())await current.resume();
+   if(current!==context)return;
+   display();
+   if(preview&&running())ring();
+  }catch{if(current===context)display()}
  }
+ // 旧版铃铛记录的是上一次临时状态，默认偏好单独保存。
+ button.onclick=()=>setSound(!running(),true);
+ defaults.onchange=()=>{
+  const error=document.getElementById('soundSaveError');
+  try{
+   localStorage.setItem(preference,defaults.checked?'on':'off');
+   error.hidden=true;
+  }catch{error.hidden=false}
+  return setSound(defaults.checked);
+ };
+ defaults.checked=true;
+ try{defaults.checked=localStorage.getItem(preference)!=='off'}catch{}
+ setSound(defaults.checked);
+ // 遇到浏览器自动播放限制，借助首次点击或按键静默恢复，不补响旧异动。
+ function unlock(event){
+  if(enabled&&!running()&&!button.contains(event.target)&&event.target!==defaults)setSound(true);
+ }
+ document.addEventListener('click',unlock,true);
+ document.addEventListener('keydown',unlock,true);
  function notify(key){
   const play=()=>{
    if(!running())return;

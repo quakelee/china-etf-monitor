@@ -1,8 +1,9 @@
 // 所有指数共用一个铃声。只比较实时快照，不给历史红点补发提示。
 const alertSound=(()=>{
  const button=document.getElementById('sound');
+ const defaults=document.getElementById('defaultSound');
  const Audio=window.AudioContext||window.webkitAudioContext;
- const preference='broad-etf-sound',lastKey='broad-etf-sound-minute';
+ const preference='broad-etf-sound-default',lastKey='broad-etf-sound-minute';
  let context,enabled=false,previous=null;
  const running=()=>enabled&&context?.state==='running';
  function display(){
@@ -38,26 +39,46 @@ const alertSound=(()=>{
   button.querySelector('span').textContent='声音不可用';
   button.title='请允许网页播放声音后重试';
  }
- button.onclick=async()=>{
-  if(running()){
-   enabled=false;
-   context.close().catch(()=>{});
-   context=null;
-  }else{
-   try{
-    prepare();
-    enabled=true;display();
-    await context.resume();
-    if(running())ring();
-   }catch{unavailable();return}
+ async function setSound(on,preview=false){
+  enabled=on;
+  if(!on){
+   if(context){
+    context.onstatechange=null;
+    context.close().catch(()=>{});
+    context=null;
+   }
+   display();
+   return;
   }
-  try{localStorage.setItem(preference,enabled?'on':'off')}catch{}
+  try{prepare()}catch{unavailable();return}
+  const current=context;
   display();
- };
- try{enabled=localStorage.getItem(preference)==='on'}catch{}
- if(enabled){
-  try{prepare();display()}catch{unavailable()}
+  try{
+   if(!running())await current.resume();
+   if(current!==context)return;
+   display();
+   if(preview&&running())ring();
+  }catch{if(current===context)display()}
  }
+ // 旧版铃铛记录的是上一次临时状态，默认偏好单独保存。
+ button.onclick=()=>setSound(!running(),true);
+ defaults.onchange=()=>{
+  const error=document.getElementById('soundSaveError');
+  try{
+   localStorage.setItem(preference,defaults.checked?'on':'off');
+   error.hidden=true;
+  }catch{error.hidden=false}
+  return setSound(defaults.checked);
+ };
+ defaults.checked=true;
+ try{defaults.checked=localStorage.getItem(preference)!=='off'}catch{}
+ setSound(defaults.checked);
+ // 遇到浏览器自动播放限制，借助首次点击或按键静默恢复，不补响旧异动。
+ function unlock(event){
+  if(enabled&&!running()&&!button.contains(event.target)&&event.target!==defaults)setSound(true);
+ }
+ document.addEventListener('click',unlock,true);
+ document.addEventListener('keydown',unlock,true);
  function notify(key){
   const play=()=>{
    if(!running())return;
