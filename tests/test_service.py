@@ -20,6 +20,31 @@ def now(t):
 
 
 class ServiceTests(unittest.TestCase):
+    def test_daily_history_survives_minute_window(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = s.Store(Path(folder) / "history.sqlite")
+            try:
+                first = min(store.data["days"])
+                prev = dt.date.fromisoformat(first)
+                extra = [(prev - dt.timedelta(days=i)).isoformat() for i in range(1, 31)]
+                for d in extra:
+                    store.data["days"][d] = store.data["days"][first]
+                oldest = min(extra)
+                store.merge({}, {oldest: {"510300": [10000, 2.0]}})
+                initial = store.snapshot()
+                self.assertEqual(len(initial["days"]), 65)
+                self.assertNotIn(oldest, initial["days"])
+                self.assertEqual(initial["flowDates"], sorted(store.data["days"]))
+                self.assertEqual(initial["daily"][oldest]["510300"], [10000, 2.0])
+                store.merge({}, {oldest: {"510300": [11000, 2.0]}})
+                delta = store.snapshot(initial["version"])
+                self.assertFalse(delta["full"])
+                self.assertEqual(delta["days"], {})
+                self.assertEqual(delta["daily"], {oldest: {"510300": [11000, 2.0]}})
+                self.assertFalse(store.snapshot(delta["version"])["daily"])
+            finally:
+                store.db.close()
+
     def test_schedule(self):
         for t in ("09:30", "11:30", "13:00", "15:00"):
             self.assertTrue(s.trading_tick(now(t)))

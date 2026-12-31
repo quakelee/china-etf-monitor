@@ -170,10 +170,14 @@ class Store:
             )
             full = not self.boot <= after <= self.ver
             out = dict(status=status, version=self.ver, full=full, keep=keys)
-            for k in ["days", "daily"]:
+            # 区间统计只需日度份额、净值及交易日期。分钟数据仍限制为最近 65 日。
+            flow_dates = sorted(days.keys() | daily.keys())
+            if full or after != self.ver:
+                out["flowDates"] = flow_dates
+            for k, dates in (("days", keys), ("daily", flow_dates)):
                 out[k] = {
                     d: self.data[k][d]
-                    for d in keys
+                    for d in dates
                     if d in self.data[k]
                     and (full or self.changes.get((k, d), 0) > after)
                 }

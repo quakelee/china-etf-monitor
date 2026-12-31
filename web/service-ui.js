@@ -26,11 +26,12 @@ async function sync(){
   displayStatus(x.status);
   if(x.version!==DATA.version||x.full){
    if(x.full){DATA.days={};DATA.daily={}}
-   for(const k of ['days','daily']){
-    Object.assign(DATA[k],x[k]);
-    for(const d of Object.keys(DATA[k]))if(!x.keep.includes(d))delete DATA[k][d];
-   }
+   Object.assign(DATA.days,x.days);
+   Object.assign(DATA.daily,x.daily);
+   DATA.flowDates=x.flowDates;
+   for(const d of Object.keys(DATA.days))if(!x.keep.includes(d))delete DATA.days[d];
    DATA.version=x.version;scores.clear();
+   refreshRange();
    if(realtime||!datesList().includes(date))jump();
    else {updateDates();if(!playing)render()}
    if($('settings').open)backtest();
@@ -42,4 +43,4 @@ async function sync(){
 $('refresh').onclick=()=>{jump();sync()};
 $('auto').onchange=()=>{if($('auto').checked){$('settings').close();jump();sync()}else{tracking(false);renderMinutes()}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-displayStatus(DATA.status);jump();setInterval(sync,8000);
+displayStatus(DATA.status);refreshRange();jump();setInterval(sync,8000);

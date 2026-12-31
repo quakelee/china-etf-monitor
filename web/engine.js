@@ -62,14 +62,35 @@ function monitor(date,g,cut,z){
  const dt=last?(+times[cut].slice(0,2)-times[last.i].slice(0,2))*60+(+times[cut].slice(3)-times[last.i].slice(3)):Infinity;
  return {amounts,points,events,last,lit:dt>=0&&dt<5,prev:day.i[id][0],list};
 }
+const flowDates=()=>DATA.flowDates??[...new Set([...Object.keys(DATA.days),...Object.keys(DATA.daily)])].sort();
+function productFlow(c,date,prev){
+ const info=DATA.daily[date]?.[c],pre=DATA.daily[prev]?.[c],nav=info?.[1],total=info?.[0];
+ const delta=total>0&&pre?.[0]>0?(total-pre[0])/1e4:null;
+ return {c,nav,total,delta,cash:delta!==null&&nav>0?delta*nav:null};
+}
 function flow(date,g){
- const a=Object.keys(DATA.days).sort(), prev=a[a.indexOf(date)-1], rows=Object.keys(g[2]).map(c=>{
-   const info=DATA.daily[date]?.[c],pre=DATA.daily[prev]?.[c],nav=info?.[1],total=info?.[0];
-   const delta=total>0&&pre?.[0]>0?(total-pre[0])/1e4:null;
-   return {c,nav,total,delta,cash:delta!==null&&nav>0?delta*nav:null};
- });
+ const a=flowDates(),prev=a[a.indexOf(date)-1];
+ const rows=Object.keys(g[2]).map(c=>productFlow(c,date,prev));
  const value=rows.every(x=>x.cash!==null)?sum(rows.map(x=>x.cash)):null;
  return {date,rows,value,close:npoints(DATA.days[date])===241?DATA.days[date].i[g[1]][1][240]:null};
+}
+// 先从完整日历取前一笔记录，再按区间累加。缺失时不跨日推算。
+function rangeFlows(dates,start,end,indexId=''){
+ const first=dates.indexOf(start),last=dates.indexOf(end);
+ if(first<0||last<first)throw new RangeError('请选择有效的起止日期');
+ const selected=indexId?groups.filter(group=>group[1]===indexId):groups;
+ const rows=selected.flatMap(group=>Object.keys(group[2]).map(c=>{
+  let amount=0,count=0;
+  for(let i=Math.max(1,first);i<=last;i++){
+   const {cash}=productFlow(c,dates[i],dates[i-1]);
+   if(cash===null)continue;
+   amount+=cash;
+   count++;
+  }
+  return {c,group,count,cash:count?amount:null};
+ }));
+ rows.sort((a,b)=>(b.cash??-Infinity)-(a.cash??-Infinity));
+ return {rows,days:last-first+1,baseline:first===0};
 }
 function tail(z){
  const v=1/(1+.2316419*z);

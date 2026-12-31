@@ -58,6 +58,39 @@ canvas{width:100%;touch-action:pan-y}
 table{width:100%;border-collapse:collapse;text-align:right;font-size:13px}th,td{border-bottom:1px solid #eeebe5;padding:10px;white-space:nowrap}tr:last-child td{border:0}th{font-size:12px;color:#73736d;font-weight:500;background:#f8f7f4}td:first-child,th:first-child{text-align:left}td small{color:var(--muted);margin-left:10px}
 .scroll{overflow:auto;margin-top:10px}.scroll.events{max-height:290px}
 .scroll.events th{position:sticky;top:0}
+.range-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:16px 0 6px}
+.range-controls label{display:flex;align-items:center;gap:8px;color:#625e56;font-size:13px}
+.range-controls select{font-size:14px;font-variant-numeric:tabular-nums;color:var(--text)}
+.range-controls button{color:var(--blue);font-size:13px}
+#rangeIndex{min-width:124px}
+#rangePanel .head{gap:8px 16px}
+#rangePanel .money{text-align:right}
+#rangeSummary{margin-top:4px}
+#rangeTable{font-variant-numeric:tabular-nums}
+#rangeTable th:nth-child(3){text-align:center}
+#rangeTable td:nth-child(3){width:45%;padding-inline:20px}
+#rangeTable td:last-child{font-weight:650;font-size:15px}
+#rangeTable tr:last-child td{border-bottom:1px solid var(--edge)}
+#rangeTable tbody tr:hover{background:#faf9f6}
+.amountBar{position:relative;height:12px}
+.amountBar:after{content:"";position:absolute;left:50%;top:-4px;height:20px;border-left:1px solid #cdc9bf}
+.amountBar i{position:absolute;top:0;height:100%;background:currentColor;border-radius:2px}
+.amountBar .up{left:50%}.amountBar .down{right:50%}
+#rangeNote{margin-top:12px;line-height:1.7}
+@media(max-width:730px){
+ .range-controls label{flex:1;min-width:180px;justify-content:space-between}
+ .range-controls select{padding:7px 4px}
+ #rangeTable :is(td,th):nth-child(3){display:none}
+ #rangeTable td small{display:block;margin:0}
+ #rangeTable td:last-child{font-size:14px}
+}
+@media(max-width:490px){
+ .range-controls label{flex-basis:100%}
+ .range-controls select{flex:1}
+ #rangeTable :is(td,th){font-size:11px;padding:9px 3px}
+ #rangeTable td:last-child{font-size:12px}
+ #rangePanel .head{align-items:center}
+}
 footer{text-align:center;font-size:12px;line-height:1.8;color:#706e69}
 dialog{width:min(620px,94vw);max-height:87vh;overflow:auto;border:0;padding:24px;border-radius:16px;color:var(--text);box-shadow:0 12px 65px #241b1630}
 dialog::backdrop{background:#24221963}
@@ -106,6 +139,25 @@ dialog a{color:var(--blue)}.callout{background:#f5f3ef;padding:12px 14px;border-
 <div class="chart small"><canvas id="net" role="img" aria-label="每日净申赎与指数收盘点位"></canvas></div>
 <div class="foot"><span id="fsource"></span><span>按份额变化 × 当日单位净值估算</span></div>
 <div class="scroll" id="products"></div>
+</section>
+<section class="panel" id="rangePanel" aria-labelledby="rangeTitle">
+<div class="head">
+ <div><h2 id="rangeTitle">各 ETF 区间净申赎</h2><div id="rangeSummary" class="meta" aria-live="polite"></div></div>
+ <div><div class="muted">区间合计（亿元）</div><div id="rangeTotal" class="money"></div></div>
+</div>
+<div class="range-controls">
+ <label>指数分类<select id="rangeIndex"></select></label>
+ <label>开始日期<select id="rangeStart"></select></label>
+ <label>结束日期<select id="rangeEnd"></select></label>
+ <button type="button" id="rangeReset">全部日期</button>
+</div>
+<div class="scroll">
+ <table id="rangeTable">
+  <thead><tr><th>ETF 产品</th><th>计入天数</th><th><span class="down">净赎回</span>　·　<span class="up">净申购</span></th><th>净申赎额（亿元）</th></tr></thead>
+  <tbody id="rangeRows"></tbody>
+ </table>
+</div>
+<p class="muted" id="rangeNote"></p>
 </section>
 <footer>分钟放量仅表示交易活跃度变化，无法识别买卖方向或交易者身份。净申赎按披露数据估算，通常需次日核对。<br>仅供观察与研究，不构成投资建议。　<button id="dl" class="plain">导出当前数据 ↓</button></footer>
 </main>

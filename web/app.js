@@ -174,3 +174,59 @@ $('dl').onclick=()=>{
  const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(x=>x.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download=g()[0]+'_'+date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
 };
+
+// 区间起止日期独立于上方的指数选择、观察日期和回放位置。
+const rangeIndex=$('rangeIndex'),rangeStart=$('rangeStart'),rangeEnd=$('rangeEnd');
+rangeIndex.innerHTML='<option value="">全部</option>'+groups.map(([label,id])=>
+ '<option value="'+id+'">'+label+'</option>').join('');
+rangeIndex.onchange=refreshRange;
+let rangeDates=[],fixedStart=null,fixedEnd=null;
+function refreshRange(){
+ const dates=flowDates();
+ if(dates.length!==rangeDates.length||dates.some((d,i)=>d!==rangeDates[i])){
+  rangeDates=dates;
+  const options=dates.map(d=>'<option value="'+d+'">'+dateLabel(d)+'</option>').join('');
+  rangeStart.innerHTML=rangeEnd.innerHTML=options;
+  if(!dates.includes(fixedStart))fixedStart=null;
+  if(!dates.includes(fixedEnd))fixedEnd=null;
+ }
+ rangeStart.value=fixedStart??dates[0];
+ rangeEnd.value=fixedEnd??dates.at(-1);
+ const {rows,days,baseline}=rangeFlows(dates,rangeStart.value,rangeEnd.value,rangeIndex.value);
+ const valid=rows.filter(r=>r.cash!==null);
+ const total=valid.length?sum(valid.map(r=>r.cash)):null;
+ const peak=Math.max(0,...valid.map(r=>Math.abs(r.cash)));
+ const counts=rows.map(r=>r.count);
+ const min=Math.min(...counts),max=Math.max(...counts);
+ const span=min===max?String(min):min+'–'+max;
+ set('rangeSummary',rows.length+' 只 ETF · 区间 '+days+' 个交易日 · 每只计入 '+span+' 天');
+ set('rangeTotal',signed(total));
+ $('rangeTotal').className='money '+tone(total);
+ $('rangeRows').innerHTML=rows.map(({c,group,cash,count})=>{
+  const width=peak&&cash!==null?Math.abs(cash)/peak*50:0;
+  return '<tr><td>'+name(c,group)+'<small>'+c+'</small></td><td>'+count+' / '+days+'</td>'+
+   '<td aria-hidden="true"><div class="amountBar"><i class="'+tone(cash)+'" style="width:'+width+'%"></i></div></td>'+
+   '<td class="'+tone(cash)+'">'+signed(cash)+'</td></tr>';
+ }).join('');
+ const notes=[];
+ if(baseline)notes.push('最早记录 '+dateLabel(dates[0])+' 缺少前一交易日份额，仅作基准。');
+ if(min<days-Number(baseline)){
+  const end=rangeEnd.value;
+  if(rows.every(r=>!DATA.daily[end]?.[r.c]))notes.push(dateLabel(end)+' 尚无日度数据。');
+  notes.push('缺少份额或净值的日期按产品跳过，合计仅含可计算部分。');
+ }
+ if(valid.length<rows.length)notes.push('“—”表示区间内暂无可计算数据。');
+ notes.push('含起止日，逐日按份额变化 × 当日单位净值估算，汇总后取两位小数。');
+ set('rangeNote',notes.join(''));
+}
+rangeStart.onchange=()=>{
+ fixedStart=rangeStart.value;
+ if(fixedStart>rangeEnd.value)fixedEnd=fixedStart;
+ refreshRange();
+};
+rangeEnd.onchange=()=>{
+ fixedEnd=rangeEnd.value;
+ if(fixedEnd<rangeStart.value)fixedStart=fixedEnd;
+ refreshRange();
+};
+$('rangeReset').onclick=()=>{fixedStart=fixedEnd=null;refreshRange()};

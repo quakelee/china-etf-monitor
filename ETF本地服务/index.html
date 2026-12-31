@@ -58,6 +58,39 @@ canvas{width:100%;touch-action:pan-y}
 table{width:100%;border-collapse:collapse;text-align:right;font-size:13px}th,td{border-bottom:1px solid #eeebe5;padding:10px;white-space:nowrap}tr:last-child td{border:0}th{font-size:12px;color:#73736d;font-weight:500;background:#f8f7f4}td:first-child,th:first-child{text-align:left}td small{color:var(--muted);margin-left:10px}
 .scroll{overflow:auto;margin-top:10px}.scroll.events{max-height:290px}
 .scroll.events th{position:sticky;top:0}
+.range-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:16px 0 6px}
+.range-controls label{display:flex;align-items:center;gap:8px;color:#625e56;font-size:13px}
+.range-controls select{font-size:14px;font-variant-numeric:tabular-nums;color:var(--text)}
+.range-controls button{color:var(--blue);font-size:13px}
+#rangeIndex{min-width:124px}
+#rangePanel .head{gap:8px 16px}
+#rangePanel .money{text-align:right}
+#rangeSummary{margin-top:4px}
+#rangeTable{font-variant-numeric:tabular-nums}
+#rangeTable th:nth-child(3){text-align:center}
+#rangeTable td:nth-child(3){width:45%;padding-inline:20px}
+#rangeTable td:last-child{font-weight:650;font-size:15px}
+#rangeTable tr:last-child td{border-bottom:1px solid var(--edge)}
+#rangeTable tbody tr:hover{background:#faf9f6}
+.amountBar{position:relative;height:12px}
+.amountBar:after{content:"";position:absolute;left:50%;top:-4px;height:20px;border-left:1px solid #cdc9bf}
+.amountBar i{position:absolute;top:0;height:100%;background:currentColor;border-radius:2px}
+.amountBar .up{left:50%}.amountBar .down{right:50%}
+#rangeNote{margin-top:12px;line-height:1.7}
+@media(max-width:730px){
+ .range-controls label{flex:1;min-width:180px;justify-content:space-between}
+ .range-controls select{padding:7px 4px}
+ #rangeTable :is(td,th):nth-child(3){display:none}
+ #rangeTable td small{display:block;margin:0}
+ #rangeTable td:last-child{font-size:14px}
+}
+@media(max-width:490px){
+ .range-controls label{flex-basis:100%}
+ .range-controls select{flex:1}
+ #rangeTable :is(td,th){font-size:11px;padding:9px 3px}
+ #rangeTable td:last-child{font-size:12px}
+ #rangePanel .head{align-items:center}
+}
 footer{text-align:center;font-size:12px;line-height:1.8;color:#706e69}
 dialog{width:min(620px,94vw);max-height:87vh;overflow:auto;border:0;padding:24px;border-radius:16px;color:var(--text);box-shadow:0 12px 65px #241b1630}
 dialog::backdrop{background:#24221963}
@@ -110,6 +143,25 @@ dialog a{color:var(--blue)}.callout{background:#f5f3ef;padding:12px 14px;border-
 <div class="chart small"><canvas id="net" role="img" aria-label="每日净申赎与指数收盘点位"></canvas></div>
 <div class="foot"><span id="fsource"></span><span>按份额变化 × 当日单位净值估算</span></div>
 <div class="scroll" id="products"></div>
+</section>
+<section class="panel" id="rangePanel" aria-labelledby="rangeTitle">
+<div class="head">
+ <div><h2 id="rangeTitle">各 ETF 区间净申赎</h2><div id="rangeSummary" class="meta" aria-live="polite"></div></div>
+ <div><div class="muted">区间合计（亿元）</div><div id="rangeTotal" class="money"></div></div>
+</div>
+<div class="range-controls">
+ <label>指数分类<select id="rangeIndex"></select></label>
+ <label>开始日期<select id="rangeStart"></select></label>
+ <label>结束日期<select id="rangeEnd"></select></label>
+ <button type="button" id="rangeReset">全部日期</button>
+</div>
+<div class="scroll">
+ <table id="rangeTable">
+  <thead><tr><th>ETF 产品</th><th>计入天数</th><th><span class="down">净赎回</span>　·　<span class="up">净申购</span></th><th>净申赎额（亿元）</th></tr></thead>
+  <tbody id="rangeRows"></tbody>
+ </table>
+</div>
+<p class="muted" id="rangeNote"></p>
 </section>
 <footer>分钟放量仅表示交易活跃度变化，无法识别买卖方向或交易者身份。净申赎按披露数据估算，通常需次日核对。<br>仅供观察与研究，不构成投资建议。　<button id="dl" class="plain">导出当前数据 ↓</button></footer>
 </main>
@@ -225,14 +277,35 @@ function monitor(date,g,cut,z){
  const dt=last?(+times[cut].slice(0,2)-times[last.i].slice(0,2))*60+(+times[cut].slice(3)-times[last.i].slice(3)):Infinity;
  return {amounts,points,events,last,lit:dt>=0&&dt<5,prev:day.i[id][0],list};
 }
+const flowDates=()=>DATA.flowDates??[...new Set([...Object.keys(DATA.days),...Object.keys(DATA.daily)])].sort();
+function productFlow(c,date,prev){
+ const info=DATA.daily[date]?.[c],pre=DATA.daily[prev]?.[c],nav=info?.[1],total=info?.[0];
+ const delta=total>0&&pre?.[0]>0?(total-pre[0])/1e4:null;
+ return {c,nav,total,delta,cash:delta!==null&&nav>0?delta*nav:null};
+}
 function flow(date,g){
- const a=Object.keys(DATA.days).sort(), prev=a[a.indexOf(date)-1], rows=Object.keys(g[2]).map(c=>{
-   const info=DATA.daily[date]?.[c],pre=DATA.daily[prev]?.[c],nav=info?.[1],total=info?.[0];
-   const delta=total>0&&pre?.[0]>0?(total-pre[0])/1e4:null;
-   return {c,nav,total,delta,cash:delta!==null&&nav>0?delta*nav:null};
- });
+ const a=flowDates(),prev=a[a.indexOf(date)-1];
+ const rows=Object.keys(g[2]).map(c=>productFlow(c,date,prev));
  const value=rows.every(x=>x.cash!==null)?sum(rows.map(x=>x.cash)):null;
  return {date,rows,value,close:npoints(DATA.days[date])===241?DATA.days[date].i[g[1]][1][240]:null};
+}
+// 先从完整日历取前一笔记录，再按区间累加。缺失时不跨日推算。
+function rangeFlows(dates,start,end,indexId=''){
+ const first=dates.indexOf(start),last=dates.indexOf(end);
+ if(first<0||last<first)throw new RangeError('请选择有效的起止日期');
+ const selected=indexId?groups.filter(group=>group[1]===indexId):groups;
+ const rows=selected.flatMap(group=>Object.keys(group[2]).map(c=>{
+  let amount=0,count=0;
+  for(let i=Math.max(1,first);i<=last;i++){
+   const {cash}=productFlow(c,dates[i],dates[i-1]);
+   if(cash===null)continue;
+   amount+=cash;
+   count++;
+  }
+  return {c,group,count,cash:count?amount:null};
+ }));
+ rows.sort((a,b)=>(b.cash??-Infinity)-(a.cash??-Infinity));
+ return {rows,days:last-first+1,baseline:first===0};
 }
 function tail(z){
  const v=1/(1+.2316419*z);
@@ -519,6 +592,62 @@ $('dl').onclick=()=>{
  const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(x=>x.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download=g()[0]+'_'+date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
 };
+
+// 区间起止日期独立于上方的指数选择、观察日期和回放位置。
+const rangeIndex=$('rangeIndex'),rangeStart=$('rangeStart'),rangeEnd=$('rangeEnd');
+rangeIndex.innerHTML='<option value="">全部</option>'+groups.map(([label,id])=>
+ '<option value="'+id+'">'+label+'</option>').join('');
+rangeIndex.onchange=refreshRange;
+let rangeDates=[],fixedStart=null,fixedEnd=null;
+function refreshRange(){
+ const dates=flowDates();
+ if(dates.length!==rangeDates.length||dates.some((d,i)=>d!==rangeDates[i])){
+  rangeDates=dates;
+  const options=dates.map(d=>'<option value="'+d+'">'+dateLabel(d)+'</option>').join('');
+  rangeStart.innerHTML=rangeEnd.innerHTML=options;
+  if(!dates.includes(fixedStart))fixedStart=null;
+  if(!dates.includes(fixedEnd))fixedEnd=null;
+ }
+ rangeStart.value=fixedStart??dates[0];
+ rangeEnd.value=fixedEnd??dates.at(-1);
+ const {rows,days,baseline}=rangeFlows(dates,rangeStart.value,rangeEnd.value,rangeIndex.value);
+ const valid=rows.filter(r=>r.cash!==null);
+ const total=valid.length?sum(valid.map(r=>r.cash)):null;
+ const peak=Math.max(0,...valid.map(r=>Math.abs(r.cash)));
+ const counts=rows.map(r=>r.count);
+ const min=Math.min(...counts),max=Math.max(...counts);
+ const span=min===max?String(min):min+'–'+max;
+ set('rangeSummary',rows.length+' 只 ETF · 区间 '+days+' 个交易日 · 每只计入 '+span+' 天');
+ set('rangeTotal',signed(total));
+ $('rangeTotal').className='money '+tone(total);
+ $('rangeRows').innerHTML=rows.map(({c,group,cash,count})=>{
+  const width=peak&&cash!==null?Math.abs(cash)/peak*50:0;
+  return '<tr><td>'+name(c,group)+'<small>'+c+'</small></td><td>'+count+' / '+days+'</td>'+
+   '<td aria-hidden="true"><div class="amountBar"><i class="'+tone(cash)+'" style="width:'+width+'%"></i></div></td>'+
+   '<td class="'+tone(cash)+'">'+signed(cash)+'</td></tr>';
+ }).join('');
+ const notes=[];
+ if(baseline)notes.push('最早记录 '+dateLabel(dates[0])+' 缺少前一交易日份额，仅作基准。');
+ if(min<days-Number(baseline)){
+  const end=rangeEnd.value;
+  if(rows.every(r=>!DATA.daily[end]?.[r.c]))notes.push(dateLabel(end)+' 尚无日度数据。');
+  notes.push('缺少份额或净值的日期按产品跳过，合计仅含可计算部分。');
+ }
+ if(valid.length<rows.length)notes.push('“—”表示区间内暂无可计算数据。');
+ notes.push('含起止日，逐日按份额变化 × 当日单位净值估算，汇总后取两位小数。');
+ set('rangeNote',notes.join(''));
+}
+rangeStart.onchange=()=>{
+ fixedStart=rangeStart.value;
+ if(fixedStart>rangeEnd.value)fixedEnd=fixedStart;
+ refreshRange();
+};
+rangeEnd.onchange=()=>{
+ fixedEnd=rangeEnd.value;
+ if(fixedEnd<rangeStart.value)fixedStart=fixedEnd;
+ refreshRange();
+};
+$('rangeReset').onclick=()=>{fixedStart=fixedEnd=null;refreshRange()};
 function notice(msg=''){$('notice').hidden=!msg;set('notice',msg)}
 function displayStatus(s){
  const p=s.pending??[],m=s.missing??[];
@@ -547,11 +676,12 @@ async function sync(){
   displayStatus(x.status);
   if(x.version!==DATA.version||x.full){
    if(x.full){DATA.days={};DATA.daily={}}
-   for(const k of ['days','daily']){
-    Object.assign(DATA[k],x[k]);
-    for(const d of Object.keys(DATA[k]))if(!x.keep.includes(d))delete DATA[k][d];
-   }
+   Object.assign(DATA.days,x.days);
+   Object.assign(DATA.daily,x.daily);
+   DATA.flowDates=x.flowDates;
+   for(const d of Object.keys(DATA.days))if(!x.keep.includes(d))delete DATA.days[d];
    DATA.version=x.version;scores.clear();
+   refreshRange();
    if(realtime||!datesList().includes(date))jump();
    else {updateDates();if(!playing)render()}
    if($('settings').open)backtest();
@@ -563,6 +693,6 @@ async function sync(){
 $('refresh').onclick=()=>{jump();sync()};
 $('auto').onchange=()=>{if($('auto').checked){$('settings').close();jump();sync()}else{tracking(false);renderMinutes()}};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-displayStatus(DATA.status);jump();setInterval(sync,8000);
+displayStatus(DATA.status);refreshRange();jump();setInterval(sync,8000);
 
 </script></body></html>

@@ -60,7 +60,7 @@ async function refresh(){
   let gaps=hist.slice(-20).concat(date).some((d,i,a)=>i>0&&Date.parse(d)-Date.parse(a[i-1])>4*864e5);
   const [today,hm]=cnTime();
   notice(gaps?'历史基线可能不连续。请用配套 Python 脚本补齐历史，再参考预警。':date!==today?'行情源最近交易日为 '+dateLabel(date)+'，当前展示该日数据。':(hm>='09:35'&&hm<'11:31'||hm>='13:05'&&hm<'15:05')&&Date.parse(date+'T'+hm)-Date.parse(date+'T'+times[cut])>4*60000?'分时行情可能延迟，请核对图上时间。':'');
-  updateDates();render();
+  refreshRange();updateDates();render();
  }catch(e){notice(e.message)}finally{busy=false;$('refresh').disabled=false;set('refreshLabel','更新分时')}
 }
 $('refresh').onclick=refresh;
@@ -71,4 +71,4 @@ setInterval(()=>{
  const [today,t]=cnTime(),w=new Date(today).getUTCDay();
  if(w>=1&&w<=5&&(t>='09:30'&&t<='11:32'||t>='13:00'&&t<='15:03'))refresh();
 },60000);
-updateDates();render();
+refreshRange();updateDates();render();
